@@ -14,6 +14,8 @@ WPF app -> driver -> TCP or serial -> simulator or Arduino
    +-> CSV, JSON, XML
            |
            +-> JSON uploaded to S3 -> Lambda -> clean CSV and summary
+           |
+           +-> JSON -> load_run.py -> Oracle database
 ```
 
 Uploading the JSON file to S3 is a manual step. The app does not talk to AWS.
@@ -34,9 +36,11 @@ Uploading the JSON file to S3 is a manual step. The app does not talk to AWS.
 
 **Bad uploads are rejected with a reason.** The Lambda function writes an error file and does not retry, because a bad file will still be bad. AWS errors are retried.
 
+**The database checks the data too.** The Oracle tables have their own rules for wells, absorbance and wavelength. A file is saved in one transaction, so one bad reading means nothing from that file is saved.
+
 ## Results
 
-All of these run on GitHub Actions after each push.
+These run on GitHub Actions.
 
 | Part | Result |
 |---|---|
@@ -46,6 +50,7 @@ All of these run on GitHub Actions after each push.
 | Arduino protocol code | 183 checks pass on a PC with memory checks on |
 | Arduino sketch | Compiles for the Uno: 22% of program space, 26% of memory |
 | Lambda function | 44 tests pass against a fake S3 |
+| Oracle storage | 5 tests pass against a real Oracle Database 23 in Docker |
 
 ## Not tested
 
@@ -53,7 +58,7 @@ All of these run on GitHub Actions after each push.
 - The serial connection has no automated test and has not been tried with a board.
 - The Arduino firmware has not run on hardware. It has one light sensor, so every well name reads the same spot.
 - The Lambda function has not been deployed. Its AWS permissions and S3 trigger are untried.
-- A JSON file exported by the app has not been passed to the Lambda function. Both follow the same written format and are tested separately.
+- A JSON file exported by the app has not been passed to the Lambda function or the Oracle script. All of them follow the same written format and are tested separately.
 
 ## Next steps
 

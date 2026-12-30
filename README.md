@@ -1,6 +1,6 @@
 # Lab Instrument Control
 
-A Windows desktop app (C#, .NET 8, WPF) that controls a 96-well plate reader over TCP or serial and exports the readings as CSV, JSON and XML. A small AWS Lambda function (Python) checks uploaded runs. The plate reader is simulated, so you can try it without lab hardware.
+A Windows desktop app (C#, .NET 8, WPF) that controls a 96-well plate reader over TCP or serial and exports the readings as CSV, JSON and XML. A small AWS Lambda function (Python) checks uploaded runs, and a Python script saves runs in an Oracle database. The plate reader is simulated, so you can try it without lab hardware.
 
 ![The app after reading a plate from the simulator](docs/app.png)
 
@@ -32,6 +32,7 @@ cd lambda && pip install -r requirements-dev.txt && python -m pytest
 | `src/LabInstrument.Simulator` | A fake plate reader that listens on TCP |
 | `firmware` | Arduino Uno sketch that speaks the same protocol |
 | `lambda` | AWS Lambda function that checks runs and writes clean CSV |
+| `database` | Oracle tables and the script that fills them |
 | `docs` | [Report](docs/REPORT.md), [protocol](docs/PROTOCOL.md), [file format](docs/RUN_FORMAT.md) |
 
 The firmware has not run on a real board, and the Lambda function has not been deployed to AWS. The [report](docs/REPORT.md) lists what was tested.
