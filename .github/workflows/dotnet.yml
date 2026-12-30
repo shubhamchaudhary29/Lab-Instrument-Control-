@@ -1,0 +1,67 @@
+name: .NET
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Build with warnings as errors
+        run: dotnet build LabInstrument.sln -c Release -p:TreatWarningsAsErrors=true
+
+      - name: Test
+        run: dotnet test LabInstrument.sln -c Release --no-build
+
+      - name: Publish
+        run: |
+          dotnet publish src/LabInstrument.App -c Release --no-build -o artifacts/app
+          dotnet publish src/LabInstrument.Simulator -c Release --no-build -o artifacts/simulator
+
+      - name: Read a plate from the simulator and save a screenshot
+        timeout-minutes: 3
+        run: |
+          New-Item -ItemType Directory -Force artifacts/screenshot | Out-Null
+          $picture = "$PWD\artifacts\screenshot\app.png"
+          $simulator = Start-Process "$PWD\artifacts\simulator\LabInstrument.Simulator.exe" -PassThru
+          try {
+            for ($i = 0; $i -lt 30; $i++) {
+              if (Get-NetTCPConnection -LocalPort 5025 -State Listen -ErrorAction SilentlyContinue) { break }
+              Start-Sleep -Seconds 1
+            }
+            $app = Start-Process "$PWD\artifacts\app\LabInstrument.App.exe" -ArgumentList "--demo-screenshot `"$picture`"" -PassThru
+            $null = $app.Handle  # Without this, ExitCode stays empty.
+            if (-not $app.WaitForExit(90000)) { $app.Kill(); throw "The app did not finish in time." }
+            if (Test-Path "$picture.error.txt") { Get-Content "$picture.error.txt" }
+            if ($app.ExitCode -ne 0) { throw "The app ended with code $($app.ExitCode)." }
+            if (-not (Test-Path $picture)) { throw "No screenshot was saved." }
+          }
+          finally {
+            Stop-Process -Id $simulator.Id -ErrorAction SilentlyContinue
+          }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plate-reader-app
+          path: |
+            artifacts/app
+            artifacts/simulator
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshot
+          path: artifacts/screenshot
+          if-no-files-found: ignore

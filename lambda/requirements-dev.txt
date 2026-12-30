@@ -1,0 +1,5 @@
+# Only for tests. The Lambda runtime already includes boto3.
+boto3==1.45.10
+moto[s3]==5.2.7
+pytest==9.2.0
+cfn-lint==1.64.0

@@ -1,0 +1,102 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: Validates plate reader runs uploaded to S3 and writes a CSV and a summary.
+
+Parameters:
+  BucketName:
+    Type: String
+    Description: Name for the new bucket. It must be unique across all of AWS.
+    AllowedPattern: "^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$"
+  AbsorbanceThreshold:
+    Type: Number
+    Default: 1.0
+    MinValue: 0
+    MaxValue: 4
+    Description: Wells above this absorbance are listed in the summary.
+
+Resources:
+  RunBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Ref BucketName
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+
+  LogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      RetentionInDays: 14
+
+  # Written out by hand because the role SAM generates can write to any log group.
+  # ARNs use the BucketName parameter, not the bucket resource. Otherwise the
+  # bucket, function and role would all wait for each other (circular dependency).
+  FunctionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: process-runs
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub "arn:${AWS::Partition}:s3:::${BucketName}/runs/*"
+              - Effect: Allow
+                Action: s3:PutObject
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:s3:::${BucketName}/processed/*"
+                  - !Sub "arn:${AWS::Partition}:s3:::${BucketName}/rejected/*"
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !GetAtt LogGroup.Arn
+
+  ProcessRunFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: app.lambda_handler
+      Runtime: python3.13
+      Architectures: [arm64]
+      MemorySize: 256
+      Timeout: 15
+      Role: !GetAtt FunctionRole.Arn
+      LoggingConfig:
+        LogGroup: !Ref LogGroup
+      Environment:
+        Variables:
+          ABSORBANCE_THRESHOLD: !Ref AbsorbanceThreshold
+      EventInvokeConfig:
+        MaximumRetryAttempts: 2
+      Events:
+        RunUploaded:
+          Type: S3
+          Properties:
+            Bucket: !Ref RunBucket
+            Events: s3:ObjectCreated:*
+            Filter:
+              S3Key:
+                Rules:
+                  - Name: prefix
+                    Value: runs/
+                  - Name: suffix
+                    Value: .json
+
+Outputs:
+  BucketName:
+    Value: !Ref RunBucket
+  FunctionName:
+    Value: !Ref ProcessRunFunction
+  LogGroupName:
+    Value: !Ref LogGroup
