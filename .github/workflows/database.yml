@@ -1,0 +1,39 @@
+name: database
+
+on:
+  push:
+    paths: ["database/**", "lambda/samples/**", ".github/workflows/database.yml"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  oracle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # Only for the throwaway test database below.
+      ORACLE_USER: plates
+      ORACLE_PASSWORD: test-only
+      ORACLE_DSN: localhost:1521/FREEPDB1
+    services:
+      oracle:
+        image: gvenzl/oracle-free:23-slim-faststart
+        env:
+          ORACLE_PASSWORD: test-only
+          APP_USER: plates
+          APP_USER_PASSWORD: test-only
+        ports: ["1521:1521"]
+        options: >-
+          --health-cmd healthcheck.sh
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: python -m pip install -r database/requirements-dev.txt
+      - run: python -m pytest database -v
